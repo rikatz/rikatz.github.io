@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KubeCon + CloudNativeCon Europe 2027: program insights</title>
+<script>
+  // Theme before first paint: saved choice, else the OS setting.
+  document.documentElement.dataset.theme = localStorage.getItem('theme')
+    || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+</script>
+<style>
+  /* Palette: dataviz reference instance; categorical slots 1-3 validated in both modes */
+  :root {
+    color-scheme: light;
+    --plane: #f9f9f9; --surface: #ffffff;
+    --ink: #191919; --ink-2: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --ring: rgba(11,11,11,0.10);
+    --s1: #257de0; --s1-soft: #84b9f3; --s2: #f47230; --s3: #00b894;
+    --other: #c2c2c2; --other-ink: #0b0b0b;
+    --wash: rgba(11,11,11,0.04);
+    /* Heatmap classes: blue steps 150/300/450/600/700, evenly spaced in lightness */
+    --seq-0: #f3f3f3;
+    --seq-1: #b6d5f8; --seq-2: #6aabf1; --seq-3: #257de0; --seq-4: #1757ac; --seq-5: #0e3d7e;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --plane: #0b0b0b; --surface: #191919;
+    --ink: #efefef; --ink-2: #9c9c9c;
+    --grid: #303030; --axis: #474747; --ring: rgba(255,255,255,0.10);
+    --s1: #338ced; --s1-soft: #1b64be; --s2: #e76624; --s3: #00a888;
+    --other: #474747; --other-ink: #ffffff;
+    --wash: rgba(255,255,255,0.05);
+    --seq-0: #222222;
+    --seq-1: #0e3d7e; --seq-2: #1b64be; --seq-3: #338ced; --seq-4: #84b9f3; --seq-5: #cce3fd;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--plane); color: var(--ink);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { max-width: 1240px; margin: 0 auto; padding: 32px 20px 48px; }
+  .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+  h1 { font-size: 26px; font-weight: 650; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .lede { color: var(--ink-2); margin: 0 0 24px; }
+  .lede a, footer a { color: inherit; }
+
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .tile { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 16px 18px; }
+  .tile .label { color: var(--ink-2); font-size: 13px; }
+  .tile .value { font-size: 30px; font-weight: 600; margin: 2px 0; }
+  .tile .note { color: var(--ink-2); font-size: 12px; }
+
+  .grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
+  @media (min-width: 900px) {
+    .grid { grid-template-columns: 1fr 1fr; grid-auto-flow: row dense; }
+    .card.wide { grid-column: 1 / -1; }
+  }
+  .card { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 18px 20px 16px; min-width: 0; }
+  .card header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+  .card h2 { font-size: 15px; font-weight: 600; margin: 0; }
+  .card .sub { color: var(--ink-2); font-size: 13px; margin: 2px 0 0; }
+  .card .caption { color: var(--ink-2); font-size: 12px; margin: 12px 0 0; }
+  .toggle {
+    flex: none; font: inherit; font-size: 12px; color: var(--ink-2); background: none;
+    border: 1px solid var(--ring); border-radius: 6px; padding: 3px 9px; cursor: pointer;
+  }
+  .toggle:hover { background: var(--wash); color: var(--ink); }
+
+  /* Ranked horizontal bars: whole row is the hit target */
+  .bars { display: grid; gap: 2px; }
+  .bar-row {
+    display: grid; grid-template-columns: minmax(7rem, 36%) 1fr; gap: 10px; align-items: center;
+    min-height: 24px; border-radius: 4px; padding: 0 4px; cursor: default; outline: none;
+  }
+  .bar-row:hover, .bar-row:focus-visible { background: var(--wash); }
+  .bar-row .name { text-align: right; font-size: 13px; line-height: 1.2; overflow-wrap: anywhere; }
+  .bar-row .track { display: flex; align-items: center; gap: 6px; }
+  .bar { height: 14px; min-width: 2px; background: var(--s1); border-radius: 0 4px 4px 0; transition: filter .12s; }
+  .bar.soft { background: var(--s1-soft); }
+  .bar.top { background: var(--s2); }
+  .bar-row:hover .bar, .bar-row:focus-visible .bar, .col:hover .bar, .col:focus-visible .bar { filter: brightness(1.15); }
+  .num { font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+
+  /* Columns */
+  .cols { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; height: 190px; border-bottom: 1px solid var(--axis);
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px); background-size: 100% 50%; background-position: 0 1.5rem; }
+  .col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; border-radius: 4px 4px 0 0; outline: none; }
+  .col:hover, .col:focus-visible { background: var(--wash); }
+  .col .bar { width: 24px; border-radius: 4px 4px 0 0; }
+  .xlabels { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; text-align: center; font-size: 12px; color: var(--ink-2); padding-top: 6px; }
+  .xtitle { text-align: center; font-size: 12px; color: var(--ink-2); margin-top: 2px; }
+
+  /* Tall segmented bar */
+  .seg { display: flex; gap: 2px; height: 28px; }
+  .seg > div { border-radius: 4px; display: flex; align-items: center; padding: 0 8px; min-width: 2px; outline: none; transition: filter .12s; }
+  .seg > div:hover, .seg > div:focus-visible { filter: brightness(1.12); }
+  .seg span { font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; font-size: 12px; color: var(--ink-2); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+
+  /* Heatmap */
+  .scroll { overflow-x: auto; }
+  table.heat { width: 100%; border-collapse: separate; border-spacing: 2px; font-size: 12px; }
+  table.heat th { font-weight: 500; color: var(--ink-2); }
+  table.heat thead th { padding: 0 2px 6px; vertical-align: bottom; min-width: 56px; line-height: 1.2; }
+  table.heat tbody th { text-align: right; padding-right: 8px; white-space: nowrap; color: var(--ink); font-weight: 400; }
+  table.heat td { height: 26px; border-radius: 4px; outline: none; }
+  table.heat td:hover, table.heat td:focus-visible { box-shadow: inset 0 0 0 2px var(--ink); }
+  .scale { display: flex; align-items: flex-start; gap: 2px; margin-top: 12px; font-size: 12px; color: var(--ink-2); }
+  .scale > span { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 36px; }
+  .scale i { width: 36px; height: 10px; border-radius: 2px; }
+  .scale .unit { align-self: flex-start; margin-left: 8px; min-width: 0; }
+
+  /* Table view */
+  table.data { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.data th, table.data td { padding: 5px 8px; border-bottom: 1px solid var(--grid); text-align: left; }
+  table.data th { color: var(--ink-2); font-weight: 500; }
+  table.data td.n, table.data th.n { text-align: right; font-variant-numeric: tabular-nums; }
+
+  #tip {
+    position: fixed; z-index: 10; pointer-events: none; background: var(--surface); color: var(--ink);
+    border: 1px solid var(--ring); border-radius: 8px; padding: 6px 10px; box-shadow: 0 4px 16px rgba(0,0,0,.12);
+    display: flex; flex-direction: column; font-size: 12px; max-width: 280px;
+  }
+  #tip strong { font-size: 14px; }
+  #tip span { color: var(--ink-2); }
+  #status { color: var(--ink-2); padding: 40px 0; }
+  #status:empty { display: none; }
+  footer { color: var(--ink-2); font-size: 12px; margin-top: 24px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <div>
+      <h1 id="title"></h1>
+      <p class="lede" id="lede">Loading the schedule from Sessionize…</p>
+    </div>
+    <button class="toggle" id="theme" type="button"></button>
+  </div>
+  <div id="status"></div>
+  <section class="kpis" id="kpis" aria-label="Headline numbers"></section>
+  <div class="grid" id="grid"></div>
+  <footer id="footer"></footer>
+</main>
+<div id="tip" hidden></div>
+<script>
+// Point these at another event: the code is the page's `sessionizeApiCode`.
+const EVENT_CODE = 'themdqlg';
+const EVENT_NAME = 'KubeCon + CloudNativeCon Europe 2027';
+const API = `https://sessionize.com/api/v2/${EVENT_CODE}/view/All`;
+
+// "All Sessions" values that are a session format, not a topic.
+const FORMATS = new Set(['Maintainer Track', 'Lightning Talks', 'Tutorials', 'Contribfest', 'Poster Sessions',
+  'Project Lightning Talks', 'Keynote Sessions', 'Experiences', 'Project Opportunities', 'Project Pavilion Tours',
+  'Project Pavilion Stage', 'Solutions Showcase', 'Cloud Native Theater', 'Sponsor Demo Theater',
+  'Sponsor-hosted Co-located Events', 'CNCF-hosted Co-located Events', 'Registration', 'Breaks']);
+const BREAKOUT = 'Breakout session';
+
+// Company spellings merged into one name (keys lowercase, after legal suffixes are stripped).
+const INDEPENDENT = 'Independent';
+const COMPANY_ALIASES = {
+  'amazon web services': 'AWS', 'google cloud': 'Google', 'wiz/google': 'Google', 'ibm research': 'IBM',
+  'vmware by broadcom': 'Broadcom', 'isovalent @ cisco': 'Cisco', 'isovalent at cisco': 'Cisco',
+  'splunk, a cisco company': 'Cisco', 'heroku/salesforce': 'Salesforce', 'akamai cloud': 'Akamai',
+  'akamai technologies': 'Akamai', 'amadeus labs': 'Amadeus', 'dynamia.ai': 'Dynamia', 'meta platforms': 'Meta',
+  'tetrate.io': 'Tetrate', 'huawei technologies co.': 'Huawei', 'ericsson software technology': 'Ericsson',
+  'rbc capital markets': 'RBC', 'royal bank of canada (rbc)': 'RBC', 'sap/neonephos': 'SAP',
+  'senior technical product manager @groupon': 'Groupon',
+  'independent open source contributor': INDEPENDENT, 'freelancer': INDEPENDENT, 'no affiliation': INDEPENDENT,
+  'independent': INDEPENDENT,
+};
+
+function normalizeCompany(raw) {
+  if (!raw || !raw.trim()) return null;
+  const s = raw.trim().replace(/(,?\s+(inc\.?|llc|ltd\.?|limited|private|gmbh|ag|se|lp))+$/i, '');
+  return COMPANY_ALIASES[s.toLowerCase()] ?? s;
+}
+console.assert(normalizeCompany('Hitachi, Ltd.') === 'Hitachi');
+console.assert(normalizeCompany('Meta Platforms, Inc.') === 'Meta');
+console.assert(normalizeCompany('Huawei Technologies Co., Ltd.') === 'Huawei');
+console.assert(normalizeCompany('Abbott India Private Limited') === 'Abbott India');
+console.assert(normalizeCompany('Merck & Co, Inc.') === 'Merck & Co');
+console.assert(normalizeCompany(' Freelancer ') === INDEPENDENT && normalizeCompany('') === null);
+
+const cleanName = (s) => s.replace(/^[^\p{L}\p{N}]+/u, '').replace(' & ', ' + ').trim();
+const isCompany = (c) => c && c !== INDEPENDENT;
+const fmt = new Intl.NumberFormat('en');
+const pct = (part, whole) => whole ? `${Math.round((100 * part) / whole)}%` : '–';
+function countBy(values) {
+  const m = new Map();
+  for (const v of values) m.set(v, (m.get(v) || 0) + 1);
+  return [...m].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])));
+}
+
+function compute(data) {
+  const cat = Object.fromEntries(data.categories.map((c) => [c.title, new Map(c.items.map((i) => [i.id, cleanName(i.name)]))]));
+  const qid = (name) => data.questions.find((q) => q.question === name)?.id;
+  const qCompany = qid('Company'), qOverride = qid('Speaker Company Override');
+  const speakers = new Map(data.speakers.map((s) => {
+    const answer = (id) => s.questionAnswers.find((a) => a.questionId === id)?.answerValue;
+    return [s.id, { name: s.fullName, company: normalizeCompany(answer(qOverride) || answer(qCompany)) }];
+  }));
+  const pick = (s, title) => s.categoryItems.map((id) => cat[title]?.get(id)).filter(Boolean);
+
+  const talks = data.sessions.filter((s) => s.speakers.length).map((s) => {
+    const main = pick(s, 'All Sessions')[0];
+    const format = FORMATS.has(main) ? main : BREAKOUT;
+    const topic = pick(s, 'Subtopic')[0] ?? (FORMATS.has(main) ? null : main) ?? null;
+    const people = s.speakers.map((id) => speakers.get(id)).filter(Boolean);
+    return {
+      format, topic, track: topic ?? format,
+      audience: pick(s, 'Audience Level')[0] ?? 'Not specified',
+      companies: [...new Set(people.map((p) => p.company).filter(isCompany))],
+      nSpeakers: s.speakers.length,
+      day: s.startsAt?.slice(0, 10),
+    };
+  });
+
+  const allSpeakers = [...speakers.values()];
+  const speakersPerCompany = countBy(allSpeakers.map((s) => s.company).filter(isCompany));
+  const talksPerCompany = countBy(talks.flatMap((t) => t.companies));
+  const panels = talks.filter((t) => t.nSpeakers >= 2);
+  const top10 = talksPerCompany.slice(0, 10).map(([c]) => c);
+  const tracks = countBy(talks.map((t) => t.track)).map(([t]) => t);
+  const matrix = tracks.map((tr) => top10.map((c) => talks.filter((t) => t.track === tr && t.companies.includes(c)).length));
+  const days = talks.map((t) => t.day).filter(Boolean).sort();
+
+  return {
+    talks, speakers: allSpeakers, speakersPerCompany, talksPerCompany, top10, tracks, matrix,
+    topics: countBy(talks.map((t) => t.topic).filter(Boolean)),
+    formats: countBy(talks.map((t) => t.format)),
+    audience: ['Any', 'Beginner', 'Advanced', 'Not specified'].map((a) => [a, talks.filter((t) => t.audience === a).length]),
+    speakersPerTalk: countBy(talks.map((t) => t.nSpeakers)).sort((a, b) => a[0] - b[0]),
+    independent: allSpeakers.filter((s) => s.company === INDEPENDENT).length,
+    unknown: allSpeakers.filter((s) => !s.company).length,
+    multiCompany: panels.filter((t) => t.companies.length >= 2).length,
+    panels: panels.length,
+    firstDay: days[0], lastDay: days.at(-1),
+  };
+}
+
+// --- DOM helpers: all data text goes through text nodes, never innerHTML ---
+function h(tag, attrs = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'style') Object.assign(el.style, v);
+    else if (k === 'tip') { el.dataset.tipValue = v[0]; el.dataset.tipLabel = v[1]; el.tabIndex = 0; el.setAttribute('aria-label', `${v[1]}: ${v[0]}`); }
+    else el.setAttribute(k, v);
+  }
+  el.append(...kids.flat().filter((k) => k != null && k !== false).map((k) => (k instanceof Node ? k : String(k))));
+  return el;
+}
+
+function dataTable(head, rows) {
+  return h('table', { class: 'data' },
+    h('thead', {}, h('tr', {}, head.map((c, i) => h('th', { class: i ? 'n' : null }, c)))),
+    h('tbody', {}, rows.map((r) => h('tr', {}, r.map((c, i) => h('td', { class: i ? 'n' : null }, typeof c === 'number' ? fmt.format(c) : c))))));
+}
+
+function card({ title, sub, caption, cls, chart, table }) {
+  const chartBox = h('div', {}, chart);
+  const tableBox = h('div', { hidden: '' }, table);
+  const btn = h('button', { class: 'toggle', type: 'button', 'aria-pressed': 'false' }, 'Table');
+  btn.onclick = () => {
+    const showTable = tableBox.hidden;
+    tableBox.hidden = !showTable; chartBox.hidden = showTable;
+    btn.textContent = showTable ? 'Chart' : 'Table';
+    btn.setAttribute('aria-pressed', String(showTable));
+  };
+  return h('section', { class: `card ${cls || ''}` },
+    h('header', {}, h('div', {}, h('h2', {}, title), sub && h('p', { class: 'sub' }, sub)), btn),
+    chartBox, tableBox, caption && h('p', { class: 'caption' }, caption));
+}
+
+function barList(rows, unit) {
+  const max = Math.max(1, ...rows.map((r) => r[1]));
+  const third = rows.map((r) => r[1]).sort((a, b) => b - a)[2] ?? 0; // ties at 3rd place all count as top 3
+  return h('div', { class: 'bars' }, rows.map(([name, v]) =>
+    h('div', { class: 'bar-row', tip: [`${fmt.format(v)} ${unit}`, name] },
+      h('div', { class: 'name' }, name),
+      h('div', { class: 'track' },
+        h('div', { class: v >= third ? 'bar top' : 'bar soft', style: { width: `calc((100% - 3rem) * ${v / max})` } }),
+        h('span', { class: 'num' }, fmt.format(v))))));
+}
+
+function columns(rows, unit, xTitle) {
+  const max = Math.max(1, ...rows.map((r) => r[1]));
+  return h('div', {},
+    h('div', { class: 'cols' }, rows.map(([x, v]) =>
+      h('div', { class: 'col', tip: [`${fmt.format(v)} ${unit}`, `${x} ${xTitle.toLowerCase()}`] },
+        h('span', { class: 'num' }, fmt.format(v)),
+        h('div', { class: 'bar', style: { height: `calc((100% - 1.75rem) * ${v / max})` } })))),
+    h('div', { class: 'xlabels', 'aria-hidden': 'true' }, rows.map(([x]) => h('span', {}, x))),
+    h('div', { class: 'xtitle' }, xTitle));
+}
+
+function segmented(parts, total) {
+  const colors = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--other)'];
+  const inks = ['#ffffff', '#ffffff', '#ffffff', 'var(--other-ink)'];
+  const shown = parts.map((p, i) => [...p, colors[i], inks[i]]).filter(([, v]) => v > 0);
+  return h('div', {},
+    h('div', { class: 'seg', role: 'img', 'aria-label': shown.map(([n, v]) => `${n} ${pct(v, total)}`).join(', ') },
+      shown.map(([name, v, bg, ink]) =>
+        h('div', { style: { flex: `${v} 0 0`, background: bg, color: ink }, tip: [`${fmt.format(v)} talks · ${pct(v, total)}`, name] },
+          h('span', {}, pct(v, total))))),
+    h('div', { class: 'legend' }, shown.map(([name, , bg]) => h('span', {}, h('i', { style: { background: bg } }), name))));
+}
+
+// A share printed inside a block only when it fits; otherwise the tooltip and table carry it.
+function fitSegLabels() {
+  for (const span of document.querySelectorAll('.seg span')) {
+    span.hidden = false;
+    span.hidden = span.offsetWidth + 16 > span.parentElement.clientWidth;
+  }
+}
+
+function heatmap(rows, cols, matrix) {
+  // shortcut: fixed classes fit this event's counts (mostly 0-3, max ~25); revisit if counts grow much larger.
+  const CLASSES = [[0, '0'], [1, '1'], [2, '2'], [3, '3–4'], [5, '5–9'], [10, '10+']];
+  const step = (v) => CLASSES.findLastIndex(([min]) => v >= min);
+  return h('div', {},
+    h('div', { class: 'scroll' }, h('table', { class: 'heat' },
+      h('thead', {}, h('tr', {}, h('th', {}), cols.map((c) => h('th', { scope: 'col' }, c)))),
+      h('tbody', {}, rows.map((r, i) => h('tr', {}, h('th', { scope: 'row' }, r),
+        cols.map((c, j) => h('td', {
+          style: { background: `var(--seq-${step(matrix[i][j])})` },
+          tip: [`${matrix[i][j]} ${matrix[i][j] === 1 ? 'talk' : 'talks'}`, `${c} · ${r}`],
+        }))))))),
+    h('div', { class: 'scale', 'aria-hidden': 'true' },
+      CLASSES.map(([, label], k) => h('span', {}, h('i', { style: { background: `var(--seq-${k})` } }), label)),
+      h('span', { class: 'unit' }, 'talks')));
+}
+
+function tile(label, value, note) {
+  return h('div', { class: 'tile' }, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value), note && h('div', { class: 'note' }, note));
+}
+
+function render(d) {
+  const day = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const nTalks = d.talks.length, nSpeakers = d.speakers.length;
+  const top10Speakers = d.speakersPerCompany.slice(0, 10).reduce((a, [, n]) => a + n, 0);
+  const singles = d.speakersPerCompany.filter(([, n]) => n === 1).length;
+  const companyNote = `${d.independent} independent speakers and ${d.unknown} with no company given are left out.`;
+  const TOP = 20;
+
+  document.getElementById('lede').textContent =
+    `${day(d.firstDay)} – ${day(d.lastDay)} · ${fmt.format(nTalks)} talks from ${fmt.format(nSpeakers)} speakers · highlighted bars mark each chart's top 3 · live data from Sessionize`;
+
+  document.getElementById('kpis').append(
+    tile('Talks', fmt.format(nTalks), 'Sessions with at least one speaker'),
+    tile('Speakers', fmt.format(nSpeakers)),
+    tile('Companies', fmt.format(d.speakersPerCompany.length), 'After merging name variants'),
+    tile('Speakers from the top 10 companies', pct(top10Speakers, nSpeakers), `${fmt.format(top10Speakers)} of ${fmt.format(nSpeakers)} speakers`),
+    tile('Companies with one speaker', fmt.format(singles), `${pct(singles, d.speakersPerCompany.length)} of all companies`),
+    tile('Multi-company talks', pct(d.multiCompany, d.panels), `${d.multiCompany} of ${d.panels} talks with 2+ speakers`),
+  );
+
+  const topNote = (list, unit) => list.length > TOP
+    ? `Top ${TOP} of ${list.length} companies. ${fmt.format(list.slice(TOP).reduce((a, [, n]) => a + n, 0))} more ${unit} come from the other ${list.length - TOP}. `
+    : '';
+  const noTopic = d.talks.filter((t) => !t.topic).length;
+
+  document.getElementById('grid').append(
+    card({
+      title: 'Speakers per company', sub: 'Each speaker counted once',
+      chart: barList(d.speakersPerCompany.slice(0, TOP), 'speakers'),
+      table: dataTable(['Company', 'Speakers'], d.speakersPerCompany),
+      caption: topNote(d.speakersPerCompany, 'speakers') + companyNote,
+    }),
+    card({
+      title: 'Talks per company', sub: 'A talk counts once for each company among its speakers',
+      chart: barList(d.talksPerCompany.slice(0, TOP), 'talks'),
+      table: dataTable(['Company', 'Talks'], d.talksPerCompany),
+      caption: topNote(d.talksPerCompany, 'company–talk pairs'),
+    }),
+    card({
+      title: 'Talks per topic', sub: 'Topic track of each talk',
+      chart: barList(d.topics, 'talks'),
+      table: dataTable(['Topic', 'Talks'], d.topics),
+      caption: `${noTopic} talks have no topic track (Maintainer Track, Project Lightning Talks, Contribfest).`,
+    }),
+    card({
+      title: 'Talks per format', sub: `“${BREAKOUT}” is a regular talk in a topic track`,
+      chart: barList(d.formats, 'talks'),
+      table: dataTable(['Format', 'Talks'], d.formats),
+    }),
+    card({
+      title: 'Speakers per talk', sub: 'Number of talks by speaker count',
+      chart: columns(d.speakersPerTalk, 'talks', 'Speakers'),
+      table: dataTable(['Speakers', 'Talks'], d.speakersPerTalk.map(([n, v]) => [String(n), v])),
+    }),
+    card({
+      title: 'Audience level', sub: 'Share of talks by intended audience',
+      chart: segmented(d.audience, nTalks),
+      table: dataTable(['Audience', 'Talks', 'Share'], d.audience.map(([a, v]) => [a, v, pct(v, nTalks)])),
+    }),
+    card({
+      cls: 'wide', title: 'Talks per track for the top 10 companies', sub: 'Companies ranked by talk count; track is the topic, or the format when a talk has no topic',
+      chart: heatmap(d.tracks, d.top10, d.matrix),
+      table: dataTable(['Track', ...d.top10], d.tracks.map((t, i) => [t, ...d.matrix[i]])),
+    }),
+  );
+  fitSegLabels();
+  addEventListener('resize', fitSegLabels);
+
+  document.getElementById('footer').append(
+    'Source: ', h('a', { href: API }, 'Sessionize public API'), ` (event code ${EVENT_CODE}), loaded ${new Date().toLocaleString('en-GB')}. `,
+    'Company names are self-reported and merged with a small alias table (subsidiaries such as VMware by Broadcom count under the parent).');
+}
+
+// --- Tooltip: one element, driven by hover and keyboard focus ---
+const tip = document.getElementById('tip');
+function showTip(el, x, y) {
+  tip.replaceChildren(h('strong', {}, el.dataset.tipValue), h('span', {}, el.dataset.tipLabel));
+  tip.hidden = false;
+  const r = tip.getBoundingClientRect();
+  tip.style.left = `${Math.min(x + 14, innerWidth - r.width - 8)}px`;
+  tip.style.top = `${y + 16 + r.height > innerHeight ? y - r.height - 12 : y + 16}px`;
+}
+document.addEventListener('pointermove', (e) => {
+  const el = e.target.closest?.('[data-tip-value]');
+  el ? showTip(el, e.clientX, e.clientY) : (tip.hidden = true);
+});
+document.addEventListener('focusin', (e) => {
+  const el = e.target.closest?.('[data-tip-value]');
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  showTip(el, r.left + r.width / 2, r.bottom - 8);
+});
+document.addEventListener('focusout', () => { tip.hidden = true; });
+
+const themeBtn = document.getElementById('theme');
+function syncThemeButton() {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  themeBtn.textContent = dark ? 'Light mode' : 'Dark mode';
+}
+themeBtn.onclick = () => {
+  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  localStorage.setItem('theme', next);
+  syncThemeButton();
+};
+// Follow OS changes until the reader picks a theme.
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
+  if (localStorage.getItem('theme')) return;
+  document.documentElement.dataset.theme = e.matches ? 'dark' : 'light';
+  syncThemeButton();
+});
+syncThemeButton();
+
+document.getElementById('title').textContent = `${EVENT_NAME}: program insights`;
+document.title = `${EVENT_NAME}: program insights`;
+fetch(API)
+  .then((r) => { if (!r.ok) throw new Error(`Sessionize answered HTTP ${r.status}`); return r.json(); })
+  .then((data) => render(compute(data)))
+  .catch((err) => {
+    document.getElementById('lede').textContent = '';
+    document.getElementById('status').append(`Could not load the schedule: ${err.message}. `, h('a', { href: API }, 'Open the API URL'));
+  });
+</script>
+</body>
+</html>
