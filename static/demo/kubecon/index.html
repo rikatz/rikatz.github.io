@@ -5,8 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KubeCon + CloudNativeCon Europe 2027: program insights</title>
 <script>
+  // Storage can be blocked (site data disabled): then the theme just isn't remembered.
+  const savedTheme = {
+    get() { try { return localStorage.getItem('theme'); } catch { return null; } },
+    set(v) { try { localStorage.setItem('theme', v); } catch { /* not remembered */ } },
+  };
   // Theme before first paint: saved choice, else the OS setting.
-  document.documentElement.dataset.theme = localStorage.getItem('theme')
+  document.documentElement.dataset.theme = savedTheme.get()
     || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
 </script>
 <style>
@@ -174,7 +179,8 @@ const COMPANY_ALIASES = {
 
 function normalizeCompany(raw) {
   if (!raw || !raw.trim()) return null;
-  const s = raw.trim().replace(/(,?\s+(inc\.?|llc|ltd\.?|limited|private|gmbh|ag|se|lp))+$/i, '');
+  // Cap length: the suffix regex is quadratic on long whitespace runs; real answers are ~100 chars.
+  const s = raw.slice(0, 200).trim().replace(/(,?\s+(inc\.?|llc|ltd\.?|limited|private|gmbh|ag|se|lp))+$/i, '');
   return COMPANY_ALIASES[s.toLowerCase()] ?? s;
 }
 console.assert(normalizeCompany('Hitachi, Ltd.') === 'Hitachi');
@@ -441,12 +447,12 @@ function syncThemeButton() {
 themeBtn.onclick = () => {
   const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   document.documentElement.dataset.theme = next;
-  localStorage.setItem('theme', next);
+  savedTheme.set(next);
   syncThemeButton();
 };
 // Follow OS changes until the reader picks a theme.
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
-  if (localStorage.getItem('theme')) return;
+  if (savedTheme.get()) return;
   document.documentElement.dataset.theme = e.matches ? 'dark' : 'light';
   syncThemeButton();
 });
