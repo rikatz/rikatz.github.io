@@ -40,6 +40,7 @@
     --seq-1: #0e3d7e; --seq-2: #1b64be; --seq-3: #338ced; --seq-4: #84b9f3; --seq-5: #cce3fd;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; } /* author display rules (#tip, .filters) must not override hidden */
   body {
     margin: 0; background: var(--plane); color: var(--ink);
     font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -130,6 +131,14 @@
   }
   #tip strong { font-size: 14px; }
   #tip span { color: var(--ink-2); }
+  .filters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 16px; margin-bottom: 16px; }
+  .filters label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ink-2); }
+  .filters select {
+    font: inherit; font-size: 13px; color: var(--ink); background: var(--surface);
+    border: 1px solid var(--ring); border-radius: 8px; padding: 6px 10px; min-width: 14rem; max-width: 100%;
+  }
+  .filters .count { font-size: 13px; color: var(--ink-2); padding-bottom: 7px; }
+  .empty { grid-column: 1 / -1; color: var(--ink-2); padding: 40px 0; text-align: center; }
   #status { color: var(--ink-2); padding: 40px 0; }
   #status:empty { display: none; }
   footer { color: var(--ink-2); font-size: 12px; margin-top: 24px; }
@@ -145,6 +154,11 @@
     <button class="toggle" id="theme" type="button"></button>
   </div>
   <div id="status"></div>
+  <form class="filters" id="filters" hidden aria-label="Filter talks">
+    <label>Session type <select id="f-format"></select></label>
+    <label>Topic <select id="f-topic"></select></label>
+    <span class="count" id="f-count" aria-live="polite"></span>
+  </form>
   <section class="kpis" id="kpis" aria-label="Headline numbers"></section>
   <div class="grid" id="grid"></div>
   <footer id="footer"></footer>
@@ -200,51 +214,89 @@ function countBy(values) {
   return [...m].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])));
 }
 
-function compute(data) {
+// One record per talk; everything the charts need, so filters only slice this list.
+function parse(data) {
   const cat = Object.fromEntries(data.categories.map((c) => [c.title, new Map(c.items.map((i) => [i.id, cleanName(i.name)]))]));
   const qid = (name) => data.questions.find((q) => q.question === name)?.id;
   const qCompany = qid('Company'), qOverride = qid('Speaker Company Override');
-  const speakers = new Map(data.speakers.map((s) => {
+  const companyOf = new Map(data.speakers.map((s) => {
     const answer = (id) => s.questionAnswers.find((a) => a.questionId === id)?.answerValue;
-    return [s.id, { name: s.fullName, company: normalizeCompany(answer(qOverride) || answer(qCompany)) }];
+    return [s.id, normalizeCompany(answer(qOverride) || answer(qCompany))];
   }));
   const pick = (s, title) => s.categoryItems.map((id) => cat[title]?.get(id)).filter(Boolean);
 
-  const talks = data.sessions.filter((s) => s.speakers.length).map((s) => {
+  return data.sessions.filter((s) => s.speakers.length).map((s) => {
     const main = pick(s, 'All Sessions')[0];
     const format = FORMATS.has(main) ? main : BREAKOUT;
     const topic = pick(s, 'Subtopic')[0] ?? (FORMATS.has(main) ? null : main) ?? null;
-    const people = s.speakers.map((id) => speakers.get(id)).filter(Boolean);
+    const speakers = s.speakers.map((id) => [id, companyOf.get(id) ?? null]);
     return {
-      format, topic, track: topic ?? format,
+      format, topic, track: topic ?? format, speakers,
       audience: pick(s, 'Audience Level')[0] ?? 'Not specified',
-      companies: [...new Set(people.map((p) => p.company).filter(isCompany))],
+      companies: [...new Set(speakers.map(([, c]) => c).filter(isCompany))],
       nSpeakers: s.speakers.length,
       day: s.startsAt?.slice(0, 10),
     };
   });
+}
 
-  const allSpeakers = [...speakers.values()];
-  const speakersPerCompany = countBy(allSpeakers.map((s) => s.company).filter(isCompany));
+// Speakers are counted from the talks they give, so a filtered view counts only its own speakers.
+function summarize(talks) {
+  const speakers = new Map(talks.flatMap((t) => t.speakers));
+  const companies = [...speakers.values()];
   const talksPerCompany = countBy(talks.flatMap((t) => t.companies));
   const panels = talks.filter((t) => t.nSpeakers >= 2);
   const top10 = talksPerCompany.slice(0, 10).map(([c]) => c);
   const tracks = countBy(talks.map((t) => t.track)).map(([t]) => t);
-  const matrix = tracks.map((tr) => top10.map((c) => talks.filter((t) => t.track === tr && t.companies.includes(c)).length));
-  const days = talks.map((t) => t.day).filter(Boolean).sort();
-
   return {
-    talks, speakers: allSpeakers, speakersPerCompany, talksPerCompany, top10, tracks, matrix,
+    talks, nSpeakers: speakers.size, talksPerCompany, top10, tracks,
+    speakersPerCompany: countBy(companies.filter(isCompany)),
+    matrix: tracks.map((tr) => top10.map((c) => talks.filter((t) => t.track === tr && t.companies.includes(c)).length)),
     topics: countBy(talks.map((t) => t.topic).filter(Boolean)),
     formats: countBy(talks.map((t) => t.format)),
     audience: ['Any', 'Beginner', 'Advanced', 'Not specified'].map((a) => [a, talks.filter((t) => t.audience === a).length]),
     speakersPerTalk: countBy(talks.map((t) => t.nSpeakers)).sort((a, b) => a[0] - b[0]),
-    independent: allSpeakers.filter((s) => s.company === INDEPENDENT).length,
-    unknown: allSpeakers.filter((s) => !s.company).length,
+    independent: companies.filter((c) => c === INDEPENDENT).length,
+    unknown: companies.filter((c) => !c).length,
     multiCompany: panels.filter((t) => t.companies.length >= 2).length,
     panels: panels.length,
-    firstDay: days[0], lastDay: days.at(-1),
   };
+}
+
+// --- Filters: session type and topic; every chart below re-renders against the same slice ---
+const NO_TOPIC = '__none__';
+const matches = (t, f) => (!f.format || t.format === f.format)
+  && (!f.topic || (f.topic === NO_TOPIC ? !t.topic : t.topic === f.topic));
+
+function fillSelect(sel, allLabel, options, countFor) {
+  const current = sel.value;
+  sel.replaceChildren(h('option', { value: '' }, allLabel), ...options.map(([value, label]) => {
+    const n = countFor(value);
+    const o = h('option', { value }, `${label} (${fmt.format(n)})`);
+    o.disabled = n === 0 && value !== current; // keep the current pick selectable even when it now matches nothing
+    return o;
+  }));
+  sel.value = current;
+}
+
+function setupFilters(talks) {
+  const form = document.getElementById('filters');
+  const fFormat = document.getElementById('f-format'), fTopic = document.getElementById('f-topic');
+  const formats = countBy(talks.map((t) => t.format)).map(([f]) => [f, f]);
+  const topics = [...countBy(talks.map((t) => t.topic).filter(Boolean)).map(([t]) => [t, t]), [NO_TOPIC, 'No topic']];
+  const update = () => {
+    const f = { format: fFormat.value, topic: fTopic.value };
+    // Each menu shows how many talks every option leaves, given the other menu's choice.
+    fillSelect(fFormat, 'All session types', formats, (v) => talks.filter((t) => matches(t, { ...f, format: v })).length);
+    fillSelect(fTopic, 'All topics', topics, (v) => talks.filter((t) => matches(t, { ...f, topic: v })).length);
+    const shown = talks.filter((t) => matches(t, f));
+    document.getElementById('f-count').textContent = `Showing ${fmt.format(shown.length)} of ${fmt.format(talks.length)} talks`;
+    renderCharts(summarize(shown));
+  };
+  form.onchange = update;
+  form.onsubmit = (e) => e.preventDefault();
+  form.hidden = false;
+  update();
 }
 
 // --- DOM helpers: all data text goes through text nodes, never innerHTML ---
@@ -345,18 +397,34 @@ function tile(label, value, note) {
   return h('div', { class: 'tile' }, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value), note && h('div', { class: 'note' }, note));
 }
 
-function render(d) {
+function renderPage(talks) {
   const day = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-  const nTalks = d.talks.length, nSpeakers = d.speakers.length;
+  const days = talks.map((t) => t.day).filter(Boolean).sort();
+  const nSpeakers = new Set(talks.flatMap((t) => t.speakers.map(([id]) => id))).size;
+  document.getElementById('lede').textContent =
+    `${day(days[0])} – ${day(days.at(-1))} · ${fmt.format(talks.length)} talks from ${fmt.format(nSpeakers)} speakers · highlighted bars mark each chart's top 3 · live data from Sessionize`;
+  document.getElementById('footer').append(
+    'Source: ', h('a', { href: API }, 'Sessionize public API'), ` (event code ${EVENT_CODE}), loaded ${new Date().toLocaleString('en-GB')}. `,
+    'Company names are self-reported and merged with a small alias table (subsidiaries such as VMware by Broadcom count under the parent).');
+  addEventListener('resize', fitSegLabels);
+  setupFilters(talks);
+}
+
+function renderCharts(d) {
+  const kpis = document.getElementById('kpis'), grid = document.getElementById('grid');
+  kpis.replaceChildren(); grid.replaceChildren();
+  if (!d.talks.length) {
+    grid.append(h('p', { class: 'empty' }, 'No talks match these filters.'));
+    return;
+  }
+  const nTalks = d.talks.length, nSpeakers = d.nSpeakers;
   const top10Speakers = d.speakersPerCompany.slice(0, 10).reduce((a, [, n]) => a + n, 0);
   const singles = d.speakersPerCompany.filter(([, n]) => n === 1).length;
-  const companyNote = `${d.independent} independent speakers and ${d.unknown} with no company given are left out.`;
+  const companyNote = d.independent + d.unknown
+    ? `${d.independent} independent speakers and ${d.unknown} with no company given are left out.` : '';
   const TOP = 20;
 
-  document.getElementById('lede').textContent =
-    `${day(d.firstDay)} – ${day(d.lastDay)} · ${fmt.format(nTalks)} talks from ${fmt.format(nSpeakers)} speakers · highlighted bars mark each chart's top 3 · live data from Sessionize`;
-
-  document.getElementById('kpis').append(
+  kpis.append(
     tile('Talks', fmt.format(nTalks), 'Sessions with at least one speaker'),
     tile('Speakers', fmt.format(nSpeakers)),
     tile('Companies', fmt.format(d.speakersPerCompany.length), 'After merging name variants'),
@@ -370,7 +438,7 @@ function render(d) {
     : '';
   const noTopic = d.talks.filter((t) => !t.topic).length;
 
-  document.getElementById('grid').append(
+  grid.append(...[
     card({
       title: 'Speakers per company', sub: 'Each speaker counted once',
       chart: barList(d.speakersPerCompany.slice(0, TOP), 'speakers'),
@@ -383,13 +451,14 @@ function render(d) {
       table: dataTable(['Company', 'Talks'], d.talksPerCompany),
       caption: topNote(d.talksPerCompany, 'company–talk pairs'),
     }),
-    card({
+    // A filtered dimension collapses to one bar or none: show its card only when there is something to compare.
+    d.topics.length > 1 && card({
       title: 'Talks per topic', sub: 'Topic track of each talk',
       chart: barList(d.topics, 'talks'),
       table: dataTable(['Topic', 'Talks'], d.topics),
-      caption: `${noTopic} talks have no topic track (Maintainer Track, Project Lightning Talks, Contribfest).`,
+      caption: noTopic ? `${noTopic} talks have no topic track (Maintainer Track, Project Lightning Talks, Contribfest).` : null,
     }),
-    card({
+    d.formats.length > 1 && card({
       title: 'Talks per format', sub: `“${BREAKOUT}” is a regular talk in a topic track`,
       chart: barList(d.formats, 'talks'),
       table: dataTable(['Format', 'Talks'], d.formats),
@@ -409,13 +478,8 @@ function render(d) {
       chart: heatmap(d.tracks, d.top10, d.matrix),
       table: dataTable(['Track', ...d.top10], d.tracks.map((t, i) => [t, ...d.matrix[i]])),
     }),
-  );
+  ].filter(Boolean));
   fitSegLabels();
-  addEventListener('resize', fitSegLabels);
-
-  document.getElementById('footer').append(
-    'Source: ', h('a', { href: API }, 'Sessionize public API'), ` (event code ${EVENT_CODE}), loaded ${new Date().toLocaleString('en-GB')}. `,
-    'Company names are self-reported and merged with a small alias table (subsidiaries such as VMware by Broadcom count under the parent).');
 }
 
 // --- Tooltip: one element, driven by hover and keyboard focus ---
@@ -462,7 +526,7 @@ document.getElementById('title').textContent = `${EVENT_NAME}: program insights`
 document.title = `${EVENT_NAME}: program insights`;
 fetch(API)
   .then((r) => { if (!r.ok) throw new Error(`Sessionize answered HTTP ${r.status}`); return r.json(); })
-  .then((data) => render(compute(data)))
+  .then((data) => renderPage(parse(data)))
   .catch((err) => {
     document.getElementById('lede').textContent = '';
     document.getElementById('status').append(`Could not load the schedule: ${err.message}. `, h('a', { href: API }, 'Open the API URL'));
